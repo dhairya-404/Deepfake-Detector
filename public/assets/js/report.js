@@ -3,14 +3,16 @@ import { getCsrfToken, statusBadgeClass } from '/assets/js/app.js';
 function initComparisonSlider() {
     const range = document.getElementById('heatmap-slider-range');
     const overlay = document.getElementById('heatmap-compare-overlay');
-    const wrap = document.getElementById('heatmap-compare-wrap');
-    if (!range || !overlay || !wrap) return;
+    const baseImg = document.getElementById('compare-base-img');
+    const overlayImg = overlay ? overlay.querySelector('img') : null;
+    if (!range || !overlay || !baseImg || !overlayImg) return;
 
-    const syncWidth = () => {
-        const overlayImg = overlay.querySelector('img');
-        if (overlayImg) {
-            overlayImg.style.width = `${wrap.clientWidth}px`;
-            overlayImg.style.height = `${wrap.clientHeight}px`;
+    const syncDimensions = () => {
+        const w = baseImg.clientWidth;
+        const h = baseImg.clientHeight;
+        if (w > 0 && h > 0) {
+            overlayImg.style.width = `${w}px`;
+            overlayImg.style.height = `${h}px`;
         }
     };
 
@@ -20,8 +22,12 @@ function initComparisonSlider() {
         overlay.style.width = `${clamped}%`;
     };
 
-    syncWidth();
-    window.addEventListener('resize', syncWidth);
+    if (baseImg.complete) {
+        syncDimensions();
+    }
+    baseImg.addEventListener('load', syncDimensions);
+    overlayImg.addEventListener('load', syncDimensions);
+    window.addEventListener('resize', syncDimensions);
 
     range.addEventListener('input', () => {
         setSplit(range.value);
@@ -41,12 +47,12 @@ function renderFallbackTimeline(canvas, labels, values) {
     const w = canvas.width = canvas.clientWidth || 720;
     const h = canvas.height = 240;
 
-    ctx.fillStyle = '#131c2e';
+    ctx.fillStyle = '#09101e';
     ctx.fillRect(0, 0, w, h);
     if (values.length === 0) return;
 
     const pad = 34;
-    ctx.strokeStyle = '#293548';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(pad, pad);
@@ -115,11 +121,11 @@ function initVideoTimelineChart() {
                         min: 0,
                         max: 100,
                         ticks: { color: '#94a3b8' },
-                        grid: { color: '#293548' },
+                        grid: { color: 'rgba(148, 163, 184, 0.14)' },
                     },
                     x: {
                         ticks: { color: '#94a3b8' },
-                        grid: { color: '#131c2e' },
+                        grid: { color: 'rgba(148, 163, 184, 0.06)' },
                     },
                 },
                 plugins: {

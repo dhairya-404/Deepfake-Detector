@@ -50,11 +50,11 @@ $statusClass = static function (string $status): string {
 <section class="dfs-panel">
     <div class="dfs-panel-header">
         <h2 class="dfs-panel-title">Evidence Media Ingestion</h2>
-        <span class="dfs-badge dfs-badge-info">Magic-Byte Verified</span>
+        <span class="small dfs-muted">Max 15 MB image · 150 MB video · 25 MB audio</span>
     </div>
 
     <div id="upload-feedback" class="dfs-alert dfs-alert-info">
-        Select or drop media to compute a SHA-256 chain-of-custody digest and enqueue multi-modal analysis.
+        Drop or select an image, video, or audio file to compute its SHA-256 digest and start analysis.
     </div>
 
     <div id="forensic-dropzone" class="dfs-dropzone" role="button" tabindex="0" aria-label="Upload media file for deepfake inspection">
@@ -83,10 +83,7 @@ $statusClass = static function (string $status): string {
 <section class="dfs-panel">
     <div class="dfs-panel-header">
         <h2 class="dfs-panel-title">Recent Forensic Jobs</h2>
-        <div class="d-flex align-items-center gap-2">
-            <span class="dfs-badge dfs-badge-info"><span class="dfs-pulse-dot"></span>2s Live Poll</span>
-            <a href="/history" class="dfs-btn dfs-btn-outline dfs-btn-sm">Full Ledger</a>
-        </div>
+        <a href="/history" class="dfs-btn dfs-btn-outline dfs-btn-sm">Full Ledger</a>
     </div>
 
     <div id="queue-worker-notice" class="dfs-alert dfs-alert-info dfs-hidden">

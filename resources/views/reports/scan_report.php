@@ -130,36 +130,41 @@ $exif = is_array($metadata['exif'] ?? null) ? $metadata['exif'] : [];
             <div class="dfs-skeleton w-75"></div>
         </section>
     <?php elseif ($job['media_type'] === 'image' && !empty($job['heatmap_file'])): ?>
-        <div class="row">
-            <div class="col-lg-6">
-                <section class="dfs-panel">
-                    <div class="dfs-panel-header">
-                        <h2 class="dfs-panel-title">Original vs Grad-CAM++ Activation</h2>
-                        <div class="d-flex gap-1">
-                            <button type="button" class="dfs-btn dfs-btn-outline dfs-btn-sm" data-split="0">Original</button>
-                            <button type="button" class="dfs-btn dfs-btn-outline dfs-btn-sm" data-split="50">50 / 50</button>
-                            <button type="button" class="dfs-btn dfs-btn-outline dfs-btn-sm" data-split="100">Heatmap</button>
+        <div class="row g-3 mb-3">
+            <div class="col-lg-6 d-flex">
+                <section class="dfs-panel w-100 mb-0 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="dfs-panel-header">
+                            <h2 class="dfs-panel-title">Original vs Grad-CAM++ Activation</h2>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="dfs-btn dfs-btn-outline dfs-btn-sm" data-split="0">Original</button>
+                                <button type="button" class="dfs-btn dfs-btn-outline dfs-btn-sm" data-split="50">50 / 50</button>
+                                <button type="button" class="dfs-btn dfs-btn-outline dfs-btn-sm" data-split="100">Heatmap</button>
+                            </div>
                         </div>
-                    </div>
-                    <div id="heatmap-compare-wrap" class="dfs-compare-wrap mx-auto">
-                        <span class="dfs-compare-tag dfs-compare-tag-left">GRAD-CAM++</span>
-                        <span class="dfs-compare-tag dfs-compare-tag-right">ORIGINAL</span>
-                        <img src="/stream/upload/<?= Response::e($jobUuid) ?>" alt="Original Uploaded Image">
-                        <div id="heatmap-compare-overlay" class="dfs-compare-overlay">
-                            <img src="/stream/heatmap/<?= Response::e($jobUuid) ?>" alt="Grad-CAM++ Heatmap">
+                        <div class="dfs-media-stage">
+                            <div id="heatmap-compare-wrap" class="dfs-compare-wrap">
+                                <span class="dfs-compare-tag dfs-compare-tag-left">GRAD-CAM++</span>
+                                <span class="dfs-compare-tag dfs-compare-tag-right">ORIGINAL</span>
+                                <img id="compare-base-img" class="dfs-compare-base" src="/stream/upload/<?= Response::e($jobUuid) ?>" alt="Original Uploaded Image">
+                                <div id="heatmap-compare-overlay" class="dfs-compare-overlay">
+                                    <img src="/stream/heatmap/<?= Response::e($jobUuid) ?>" alt="Grad-CAM++ Heatmap">
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <input id="heatmap-slider-range" type="range" min="0" max="100" value="50" class="form-range mt-3" aria-label="Grad-CAM++ overlay split percentage">
                 </section>
             </div>
-            <div class="col-lg-6">
-                <section class="dfs-panel">
+            <div class="col-lg-6 d-flex">
+                <section class="dfs-panel w-100 mb-0 d-flex flex-column">
                     <div class="dfs-panel-header">
                         <h2 class="dfs-panel-title">2D FFT Log-Magnitude Spectrum</h2>
-                        <span class="dfs-badge dfs-badge-neutral">Spectral Artifacts</span>
                     </div>
                     <?php if (!empty($job['fft_file'])): ?>
-                        <img src="/stream/fft/<?= Response::e($jobUuid) ?>" alt="2D FFT Spectrum" class="img-fluid rounded border border-secondary w-100">
+                        <div class="dfs-media-stage flex-grow-1">
+                            <img src="/stream/fft/<?= Response::e($jobUuid) ?>" alt="2D FFT Spectrum" class="dfs-fft-img">
+                        </div>
                     <?php endif; ?>
                 </section>
             </div>

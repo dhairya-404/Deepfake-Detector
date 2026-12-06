@@ -103,7 +103,7 @@ $currentPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PH
                 <h1 class="dfs-page-title"><?= Response::e(str_replace(' — Deepfake Shield', '', $pageTitle)) ?></h1>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <span class="dfs-badge dfs-badge-info">SHA-256 Custody</span>
+                <a class="dfs-btn dfs-btn-outline dfs-btn-sm" href="/dashboard">New Scan</a>
             </div>
         </header>
         <main class="dfs-main">

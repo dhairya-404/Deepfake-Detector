@@ -7,11 +7,15 @@ namespace App\Services;
 use RuntimeException;
 
 /**
- * Loads environment variables from a .env file without mutating existing OS variables.
+ * Thread-safe .env loader for ZTS PHP (Windows Apache mod_php) and CLI.
+ * Stores parsed values in a thread-local array instead of mutating process-wide putenv().
  */
 final class EnvLoader
 {
     private static bool $loaded = false;
+
+    /** @var array<string, string> */
+    private static array $values = [];
 
     /**
      * Parse and register key=value pairs from the project's .env file.
@@ -38,6 +42,11 @@ final class EnvLoader
                 continue;
             }
 
+            // Strip optional UTF-8 BOM on first line
+            if (str_starts_with($line, "\xEF\xBB\xBF")) {
+                $line = ltrim(substr($line, 3));
+            }
+
             $eqPos = strpos($line, '=');
             if ($eqPos === false) {
                 continue;
@@ -51,12 +60,8 @@ final class EnvLoader
             }
 
             $value = self::unquoteValue($value);
-
-            if (getenv($key) === false && !array_key_exists($key, $_ENV)) {
-                putenv("{$key}={$value}");
-                $_ENV[$key] = $value;
-                $_SERVER[$key] = $value;
-            }
+            self::$values[$key] = $value;
+            $_ENV[$key] = $value;
         }
 
         self::$loaded = true;
@@ -67,6 +72,10 @@ final class EnvLoader
      */
     public static function get(string $key, ?string $default = null): ?string
     {
+        if (array_key_exists($key, self::$values) && self::$values[$key] !== '') {
+            return self::$values[$key];
+        }
+
         $val = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
         if ($val === false || $val === null || $val === '') {
             return $default;

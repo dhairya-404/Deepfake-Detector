@@ -59,6 +59,7 @@ class Settings:
     hmac_secret: str
     hmac_max_skew_seconds: int
     image_model_id: str
+    image_genai_model_id: str
     audio_model_id: str
     worker_id: str
     worker_poll_seconds: float
@@ -84,6 +85,7 @@ def get_settings() -> Settings:
         hmac_secret=os.getenv("INTERNAL_HMAC_SECRET", ""),
         hmac_max_skew_seconds=int(os.getenv("HMAC_MAX_CLOCK_SKEW_SECONDS", "30")),
         image_model_id=os.getenv("IMAGE_DEEPFAKE_MODEL", "dima806/deepfake_vs_real_image_detection"),
+        image_genai_model_id=os.getenv("IMAGE_GENAI_MODEL", "prithivMLmods/Deep-Fake-Detector-v2-Model"),
         audio_model_id=os.getenv("AUDIO_DEEPFAKE_MODEL", "MelodyMachine/Deepfake-audio-detection-V2"),
         worker_id=os.getenv("WORKER_ID", "worker-win-01"),
         worker_poll_seconds=float(os.getenv("WORKER_POLL_INTERVAL_SECONDS", "2")),
