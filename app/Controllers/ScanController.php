@@ -154,7 +154,10 @@ final class ScanController
             'temporal_score' => $job['temporal_score'] !== null ? (float) $job['temporal_score'] : null,
             'processing_time_ms' => $job['processing_time_ms'] !== null ? (int) $job['processing_time_ms'] : null,
             'error_message' => $job['error_message'],
+            'created_at' => $job['created_at'],
+            'started_at' => $job['started_at'],
             'completed_at' => $job['completed_at'],
+            'server_utc_epoch' => time(),
         ]);
     }
 

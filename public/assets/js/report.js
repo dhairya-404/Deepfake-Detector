@@ -1,4 +1,4 @@
-import { getCsrfToken, statusBadgeClass, verdictBadgeClass } from '/assets/js/app.js';
+import { getCsrfToken, statusBadgeClass } from '/assets/js/app.js';
 
 function initComparisonSlider() {
     const range = document.getElementById('heatmap-slider-range');
@@ -14,12 +14,25 @@ function initComparisonSlider() {
         }
     };
 
+    const setSplit = (pct) => {
+        const clamped = Math.min(100, Math.max(0, Number(pct)));
+        range.value = String(clamped);
+        overlay.style.width = `${clamped}%`;
+    };
+
     syncWidth();
     window.addEventListener('resize', syncWidth);
 
     range.addEventListener('input', () => {
-        overlay.style.width = `${range.value}%`;
+        setSplit(range.value);
     });
+
+    const presetButtons = document.querySelectorAll('[data-split]');
+    for (const btn of presetButtons) {
+        btn.addEventListener('click', () => {
+            setSplit(btn.getAttribute('data-split') || 50);
+        });
+    }
 }
 
 function renderFallbackTimeline(canvas, labels, values) {
@@ -28,13 +41,12 @@ function renderFallbackTimeline(canvas, labels, values) {
     const w = canvas.width = canvas.clientWidth || 720;
     const h = canvas.height = 240;
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#131c2e';
     ctx.fillRect(0, 0, w, h);
-
     if (values.length === 0) return;
 
     const pad = 34;
-    ctx.strokeStyle = '#334155';
+    ctx.strokeStyle = '#293548';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(pad, pad);
@@ -89,7 +101,7 @@ function initVideoTimelineChart() {
                     label: 'Per-Frame Synthetic Probability (%)',
                     data: values,
                     borderColor: '#38bdf8',
-                    backgroundColor: 'rgba(56, 189, 248, 0.16)',
+                    backgroundColor: 'rgba(56, 189, 248, 0.14)',
                     borderWidth: 2,
                     tension: 0.25,
                     fill: true,
@@ -103,11 +115,11 @@ function initVideoTimelineChart() {
                         min: 0,
                         max: 100,
                         ticks: { color: '#94a3b8' },
-                        grid: { color: '#334155' },
+                        grid: { color: '#293548' },
                     },
                     x: {
                         ticks: { color: '#94a3b8' },
-                        grid: { color: '#1e293b' },
+                        grid: { color: '#131c2e' },
                     },
                 },
                 plugins: {
