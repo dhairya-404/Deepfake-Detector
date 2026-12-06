@@ -1,0 +1,73 @@
+# Local-only prompt / scratch specs
+.local/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+
+# PHP & Node Dependencies
+vendor/
+node_modules/
+composer.phar
+
+# Python Virtual Environments & Bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Isolated Media Storage & Generated Artifacts (preserve folder structure & .htaccess)
+storage/uploads/*
+!storage/uploads/.htaccess
+!storage/uploads/.gitkeep
+storage/heatmaps/*
+!storage/heatmaps/.htaccess
+!storage/heatmaps/.gitkeep
+storage/reports/*
+!storage/reports/.htaccess
+!storage/reports/.gitkeep
+storage/logs/*
+!storage/logs/.htaccess
+!storage/logs/.gitkeep
+
+# AI Models, Weights & Hugging Face Caches
+models_cache/
+huggingface_cache/
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.bin
+*.ckpt
+*.h5
+*.tflite
+
+# Media Test Samples (Large Binaries)
+*.mp4
+*.mov
+*.webm
+*.avi
+*.mkv
+*.wav
+*.mp3
+*.ogg
+
+# Logs, Backups & OS Artifacts
+*.log
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

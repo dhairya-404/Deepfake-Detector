@@ -1,0 +1,39 @@
+# ==============================================================================
+# Deepfake Shield — Root Defense-in-Depth .htaccess
+# Production Apache VirtualHost DocumentRoot MUST point directly to /public.
+# This file blocks accidental exposure if the project root is ever served.
+# ==============================================================================
+
+Options -Indexes -MultiViews
+
+# Deny access to hidden files (.env, .git, .htaccess)
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Deny direct access to sensitive config, schema, docs, and source files
+<FilesMatch "\.(env|sql|md|yml|yaml|json|lock|log|ps1|py|txt)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Block internal directories even if DocumentRoot was misconfigured
+    RewriteRule ^(app|config|database|resources|routes|storage|scripts|ai-engine|vendor|\.claude|\.github)(/|$) - [F,L]
+    # Forward everything else cleanly into public/
+    RewriteRule ^$ public/ [L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

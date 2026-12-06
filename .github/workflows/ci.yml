@@ -1,0 +1,82 @@
+name: Deepfake Shield CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  lint-and-security-hygiene:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Readme.md immutability on PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          if git diff --name-only "origin/${{ github.base_ref }}"...HEAD | grep -qiE '^readme\.md$'; then
+            echo "::error::Readme.md must not be modified. Put documentation updates in details.md."
+            exit 1
+          fi
+
+      - name: Block large binary blobs (>5 MB) and model weights
+        run: |
+          large_files=$(find . -not -path './.git/*' -type f -size +5M)
+          if [ -n "$large_files" ]; then
+            echo "::error::Large binary files (>5 MB) detected:"
+            echo "$large_files"
+            exit 1
+          fi
+          weight_files=$(find . -not -path './.git/*' -type f \( -name '*.pt' -o -name '*.pth' -o -name '*.safetensors' -o -name '*.onnx' -o -name '*.bin' \))
+          if [ -n "$weight_files" ]; then
+            echo "::error::Model weight binaries must not be committed:"
+            echo "$weight_files"
+            exit 1
+          fi
+
+      - name: Secret & .env leak scan
+        run: |
+          if [ -f .env ]; then
+            echo "::error::.env file must never be tracked in Git."
+            exit 1
+          fi
+          if grep -rnE --exclude-dir=.git --exclude='.env.example' --exclude='ci.yml' \
+            '(BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36})' .; then
+            echo "::error::Potential secret detected in repository."
+            exit 1
+          fi
+
+      - name: Setup PHP 8.2 & syntax check
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+
+      - name: Run php -l across all PHP files
+        run: |
+          php_files=$(find . -not -path './vendor/*' -not -path './.git/*' -name '*.php')
+          if [ -n "$php_files" ]; then
+            echo "$php_files" | xargs -n1 php -l
+          else
+            echo "No PHP files present yet; skipping php -l."
+          fi
+
+      - name: Setup Python 3.12 & syntax/lint checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run py_compile & ruff on Python files
+        run: |
+          py_files=$(find . -not -path './.git/*' -not -path './.venv/*' -name '*.py')
+          if [ -n "$py_files" ]; then
+            python -m py_compile $py_files
+            pip install --quiet ruff
+            ruff check $py_files
+          else
+            echo "No Python files present yet; skipping py_compile and ruff."
+          fi

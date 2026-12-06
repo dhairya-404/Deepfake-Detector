@@ -1,0 +1,36 @@
+# ==============================================================================
+# Deepfake Shield — Python Multi-Modal AI Forensics Dependencies
+# Target Environment: D:\deepfake-shield-ai\.venv
+# ==============================================================================
+
+# Web Service & Config
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+python-dotenv>=1.0.1
+
+# Database Driver (MySQL 8.0 Transactional Queue)
+PyMySQL>=1.1.1
+cryptography>=43.0.0
+
+# Deep Learning & Hugging Face (cached under D:\deepfake-shield-ai\models_cache)
+torch>=2.4.0
+torchvision>=0.19.0
+torchaudio>=2.4.0
+transformers>=4.45.0
+accelerate>=1.0.0
+safetensors>=0.4.5
+huggingface-hub>=0.25.0
+
+# Computer Vision, Face Detection & Grad-CAM++
+facenet-pytorch>=2.6.0
+opencv-python-headless>=4.10.0
+Pillow>=10.4.0
+numpy>=1.26.4
+scipy>=1.13.0
+grad-cam>=1.5.4
+matplotlib>=3.9.0
+
+# Audio Anti-Spoofing & Spectrograms
+librosa>=0.10.2
+soundfile>=0.12.1
