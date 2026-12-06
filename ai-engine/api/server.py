@@ -37,6 +37,7 @@ image_pipeline = ImageForensicsPipeline(
     settings.image_model_id,
     settings.heatmaps_dir,
     genai_model_id=settings.image_genai_model_id,
+    human_model_id=settings.image_human_model_id,
 )
 video_pipeline = VideoForensicsPipeline(image_pipeline)
 audio_pipeline = AudioForensicsPipeline(settings.audio_model_id, settings.heatmaps_dir)

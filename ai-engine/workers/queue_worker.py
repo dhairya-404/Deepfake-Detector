@@ -48,6 +48,7 @@ class QueueWorker:
             self.settings.image_model_id,
             self.settings.heatmaps_dir,
             genai_model_id=self.settings.image_genai_model_id,
+            human_model_id=self.settings.image_human_model_id,
         )
         self.video_pipeline = VideoForensicsPipeline(self.image_pipeline)
         self.audio_pipeline = AudioForensicsPipeline(

@@ -1,11 +1,14 @@
 """
-Image Forensics Pipeline (Multi-Region + Dual-Model Ensemble):
-1. MTCNN face detection & alignment (with full-frame & context-band sampling).
-2. Dual Hugging Face Vision Transformer ensemble:
+Image Forensics Pipeline (3-Model Consensus + Multi-Region):
+1. MTCNN face detection (tight face crop + full-frame evaluation).
+2. Three-model Vision Transformer / Swin ensemble:
+   - Organika/sdxl-detector (diffusion & AI-generated scene detector)
+   - Ateeqq/ai-vs-human-image-detector (AI vs authentic human photography)
    - dima806/deepfake_vs_real_image_detection (face-swap specialist)
-   - prithivMLmods/Deep-Fake-Detector-v2-Model (AI-generated scene & composite specialist)
-3. 2D FFT log-magnitude frequency spectrum analysis & PNG visualization.
-4. Grad-CAM++ spatial activation heatmap overlay on the highest-risk region/model.
+   Requires multi-model consensus to prevent single-model false positives on real photos,
+   while catching AI-generated backgrounds/scenes around real faces.
+3. Calibrated 2D FFT log-magnitude frequency spectrum analysis & PNG visualization.
+4. Grad-CAM++ spatial activation heatmap overlay at the original aspect ratio.
 """
 
 from __future__ import annotations
@@ -85,14 +88,18 @@ class _ClassifierSlot:
         self.model = AutoModelForImageClassification.from_pretrained(self.model_id)
         self.model.to(self.device)
         self.model.eval()
-        self.fake_idx = self._resolve_fake_label_index(self.model.config.id2label)
+        self.fake_idx = self._resolve_fake_label_index(self._normalize_labels(self.model.config.id2label))
+
+    @staticmethod
+    def _normalize_labels(raw: dict) -> Dict[int, str]:
+        return {int(k): str(v) for k, v in raw.items()}
 
     @staticmethod
     def _resolve_fake_label_index(id2label: Dict[int, str]) -> int:
         for idx, label in id2label.items():
-            lower = str(label).lower()
-            if any(token in lower for token in ("fake", "deepfake", "spoof", "ai", "synthetic", "generated", "artificial")):
-                return int(idx)
+            lower = label.lower()
+            if any(token in lower for token in ("fake", "deepfake", "spoof", "artificial", "synthetic", "generated")) or lower == "ai":
+                return idx
         return 1 if len(id2label) > 1 else 0
 
     def score_pil(self, rgb_img: Image.Image) -> Tuple[float, torch.Tensor]:
@@ -108,16 +115,18 @@ class _ClassifierSlot:
 
 
 class ImageForensicsPipeline:
-    """Multi-region, dual-model deepfake & AI-generated composite forensics pipeline."""
+    """Consensus multi-region image deepfake & AI-generated scene detector."""
 
     def __init__(
         self,
         model_id: str,
         heatmaps_dir: Path,
-        genai_model_id: str = "prithivMLmods/Deep-Fake-Detector-v2-Model",
+        genai_model_id: str = "Organika/sdxl-detector",
+        human_model_id: str = "Ateeqq/ai-vs-human-image-detector",
     ) -> None:
         self.model_id = model_id
         self.genai_model_id = genai_model_id
+        self.human_model_id = human_model_id
         self.heatmaps_dir = heatmaps_dir
         self.heatmaps_dir.mkdir(parents=True, exist_ok=True)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -125,64 +134,71 @@ class ImageForensicsPipeline:
         self._mtcnn: Optional[MTCNN] = None
         self._face_slot = _ClassifierSlot(model_id, self.device)
         self._genai_slot = _ClassifierSlot(genai_model_id, self.device)
+        self._human_slot = _ClassifierSlot(human_model_id, self.device)
 
     def _ensure_mtcnn(self) -> MTCNN:
         if self._mtcnn is None:
             self._mtcnn = MTCNN(keep_all=True, device=self.device, select_largest=False)
         return self._mtcnn
 
+    @staticmethod
+    def _fuse_region_scores(org_score: float, ate_score: float, dim_score: float, is_full_frame: bool) -> float:
+        """
+        Require multi-model agreement for high fake confidence so a single noisy
+        classifier cannot falsely flag authentic photos.
+        """
+        ordered = sorted([org_score, ate_score, dim_score], reverse=True)
+        s1, s2, _ = ordered[0], ordered[1], ordered[2]
+
+        if s2 >= 70.0:
+            return 0.65 * s1 + 0.35 * s2
+        if is_full_frame and org_score >= 90.0:
+            return 0.75 * org_score + 0.25 * max(ate_score, dim_score)
+        return 0.40 * org_score + 0.30 * ate_score + 0.30 * dim_score
+
     def analyze_file(self, image_path: Path, job_uuid: str) -> ImageForensicsResult:
-        """Analyze full frame, face crop, and background regions to catch hybrid AI composites."""
+        """Score full frame and tight face crop with 3-model consensus fusion."""
         t0 = time.perf_counter()
         with Image.open(image_path) as img:
             rgb_img = img.convert("RGB")
 
         face_crop, face_detected, face_count = self._detect_primary_face(rgb_img)
 
-        # Evaluate full frame + context regions with the generative-scene specialist
-        v2_full, v2_full_tensor = self._genai_slot.score_pil(rgb_img)
-        context_scores: List[float] = []
-        for region in self._build_context_regions(rgb_img):
-            reg_score, _ = self._genai_slot.score_pil(region)
-            context_scores.append(reg_score)
+        org_full, _ = self._genai_slot.score_pil(rgb_img)
+        ate_full, ate_full_tensor = self._human_slot.score_pil(rgb_img)
+        dim_full, dim_full_tensor = self._face_slot.score_pil(rgb_img)
+        full_score = self._fuse_region_scores(org_full, ate_full, dim_full, is_full_frame=True)
 
-        v2_face = v2_full
+        face_score = full_score
+        dim_face = dim_full
+        dim_face_tensor = dim_full_tensor
         if face_detected:
-            v2_face, _ = self._genai_slot.score_pil(face_crop)
+            org_face, _ = self._genai_slot.score_pil(face_crop)
+            ate_face, _ = self._human_slot.score_pil(face_crop)
+            dim_face, dim_face_tensor = self._face_slot.score_pil(face_crop)
+            face_score = self._fuse_region_scores(org_face, ate_face, dim_face, is_full_frame=False)
 
-        v2_max_region = max([v2_full, v2_face, *context_scores])
-
-        # Evaluate face crop (and full frame) with the face-swap specialist
-        dima_full, dima_full_tensor = self._face_slot.score_pil(rgb_img)
-        dima_face, dima_face_tensor = (
-            self._face_slot.score_pil(face_crop) if face_detected else (dima_full, dima_full_tensor)
-        )
-        dima_best = max(dima_full, dima_face)
-
-        # Specialist ensemble fusion: preserves sensitivity to AI scenes around real faces
-        if v2_full >= 75.0 or v2_max_region >= 80.0 or dima_best >= 75.0:
-            spatial_score = max(v2_full, v2_max_region * 0.96, dima_best)
-        else:
-            v2_signal = max(v2_full, v2_max_region * 0.90)
-            spatial_score = 0.50 * v2_signal + 0.50 * dima_best
+        spatial_score = max(full_score, face_score)
 
         fft_filename = f"{job_uuid}_fft.png"
         frequency_score = self._generate_2d_fft(rgb_img, self.heatmaps_dir / fft_filename)
 
-        # Render Grad-CAM++ on full frame with the highest-signal model so slider aligns 1:1
+        # Render Grad-CAM++ at exact original aspect ratio using ViT spatial activation
         heatmap_filename = f"{job_uuid}_heatmap.png"
-        if v2_full >= dima_best:
+        if face_detected and dim_face >= 70.0 and face_score >= full_score:
             self._generate_gradcam_overlay(
-                self._genai_slot, rgb_img, v2_full_tensor, self.heatmaps_dir / heatmap_filename
+                self._face_slot, face_crop, dim_face_tensor, self.heatmaps_dir / heatmap_filename, resize_to=rgb_img.size
+            )
+        elif ate_full >= dim_full:
+            self._generate_gradcam_overlay(
+                self._human_slot, rgb_img, ate_full_tensor, self.heatmaps_dir / heatmap_filename
             )
         else:
-            target_img = face_crop if (face_detected and dima_face > dima_full) else rgb_img
-            target_tensor = dima_face_tensor if (face_detected and dima_face > dima_full) else dima_full_tensor
             self._generate_gradcam_overlay(
-                self._face_slot, target_img, target_tensor, self.heatmaps_dir / heatmap_filename
+                self._face_slot, rgb_img, dim_full_tensor, self.heatmaps_dir / heatmap_filename
             )
 
-        confidence = round(min(100.0, max(0.0, 0.80 * spatial_score + 0.20 * frequency_score)), 2)
+        confidence = round(min(100.0, max(0.0, 0.85 * spatial_score + 0.15 * frequency_score)), 2)
         verdict = self.classify_verdict(confidence)
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
 
@@ -195,25 +211,29 @@ class ImageForensicsPipeline:
             face_count=face_count,
             heatmap_file=heatmap_filename,
             fft_file=fft_filename,
-            model_version=f"{self.genai_model_id} + {self.model_id} ({self.device.type})",
+            model_version=f"{self.genai_model_id} + {self.human_model_id} + {self.model_id} ({self.device.type})",
             processing_time_ms=elapsed_ms,
         )
 
     def score_frame_pil(self, rgb_img: Image.Image) -> Tuple[float, float, bool, Image.Image, torch.Tensor]:
-        """Score an in-memory video keyframe across full frame and primary face."""
+        """Score an in-memory video keyframe using consensus fusion."""
         face_crop, face_detected, _ = self._detect_primary_face(rgb_img)
 
-        v2_full, v2_tensor = self._genai_slot.score_pil(rgb_img)
-        dima_target = face_crop if face_detected else rgb_img
-        dima_score, _ = self._face_slot.score_pil(dima_target)
+        org_full, _ = self._genai_slot.score_pil(rgb_img)
+        ate_full, _ = self._human_slot.score_pil(rgb_img)
+        dim_full, dim_tensor = self._face_slot.score_pil(rgb_img)
+        full_score = self._fuse_region_scores(org_full, ate_full, dim_full, is_full_frame=True)
 
-        if v2_full >= 75.0 or dima_score >= 75.0:
-            spatial_score = max(v2_full, dima_score)
-        else:
-            spatial_score = 0.55 * v2_full + 0.45 * dima_score
+        face_score = full_score
+        if face_detected:
+            org_face, _ = self._genai_slot.score_pil(face_crop)
+            ate_face, _ = self._human_slot.score_pil(face_crop)
+            dim_face, _ = self._face_slot.score_pil(face_crop)
+            face_score = self._fuse_region_scores(org_face, ate_face, dim_face, is_full_frame=False)
 
+        spatial_score = max(full_score, face_score)
         freq_score = self._compute_fft_score_only(rgb_img)
-        return spatial_score, freq_score, face_detected, rgb_img, v2_tensor
+        return spatial_score, freq_score, face_detected, rgb_img, dim_tensor
 
     def save_explainability_artifacts(
         self, job_uuid: str, frame_img: Image.Image, input_tensor: torch.Tensor
@@ -223,7 +243,7 @@ class ImageForensicsPipeline:
         heatmap_filename = f"{job_uuid}_heatmap.png"
         freq_score = self._generate_2d_fft(frame_img, self.heatmaps_dir / fft_filename)
         self._generate_gradcam_overlay(
-            self._genai_slot, frame_img, input_tensor, self.heatmaps_dir / heatmap_filename
+            self._face_slot, frame_img, input_tensor, self.heatmaps_dir / heatmap_filename
         )
         return heatmap_filename, fft_filename, freq_score
 
@@ -234,17 +254,6 @@ class ImageForensicsPipeline:
         if confidence >= 40.0:
             return "SUSPICIOUS"
         return "REAL"
-
-    @staticmethod
-    def _build_context_regions(rgb_img: Image.Image) -> List[Image.Image]:
-        w, h = rgb_img.size
-        if w < 128 or h < 128:
-            return []
-        return [
-            rgb_img.crop((0, 0, w, int(h * 0.55))),
-            rgb_img.crop((0, 0, int(w * 0.55), h)),
-            rgb_img.crop((int(w * 0.45), 0, w, h)),
-        ]
 
     def _detect_primary_face(self, rgb_img: Image.Image) -> Tuple[Image.Image, bool, int]:
         mtcnn = self._ensure_mtcnn()
@@ -267,15 +276,13 @@ class ImageForensicsPipeline:
             key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1]),
         )
         x1, y1, x2, y2 = [float(v) for v in boxes[best_idx]]
-        w, h = x2 - x1, y2 - y1
-        pad_x, pad_y = w * 0.20, h * 0.20
 
         img_w, img_h = rgb_img.size
         crop_box = (
-            max(0, int(x1 - pad_x)),
-            max(0, int(y1 - pad_y)),
-            min(img_w, int(x2 + pad_x)),
-            min(img_h, int(y2 + pad_y)),
+            max(0, int(x1)),
+            max(0, int(y1)),
+            min(img_w, int(x2)),
+            min(img_h, int(y2)),
         )
 
         if crop_box[2] - crop_box[0] < 16 or crop_box[3] - crop_box[1] < 16:
@@ -298,8 +305,9 @@ class ImageForensicsPipeline:
         low_mean = float(np.mean(low_band)) if low_band.size else 1.0
         high_peak_ratio = float(np.percentile(high_band, 99.5) / max(high_mean, 1e-5)) if high_band.size else 1.0
 
-        ratio_component = np.clip((high_mean / max(low_mean, 1e-5) - 0.35) * 140.0, 0.0, 60.0)
-        spike_component = np.clip((high_peak_ratio - 1.35) * 40.0, 0.0, 40.0)
+        # Calibrated against log1p radial ratio baseline (~0.75-0.86 on natural/recompressed photos)
+        ratio_component = np.clip((high_mean / max(low_mean, 1e-5) - 0.78) * 280.0, 0.0, 55.0)
+        spike_component = np.clip((high_peak_ratio - 1.32) * 180.0, 0.0, 45.0)
         freq_score = float(np.clip(ratio_component + spike_component, 0.0, 100.0))
 
         return magnitude, freq_score
@@ -321,11 +329,12 @@ class ImageForensicsPipeline:
         base_img: Image.Image,
         input_tensor: torch.Tensor,
         output_path: Path,
+        resize_to: Optional[Tuple[int, int]] = None,
     ) -> None:
         slot.ensure_loaded()
         assert slot.model is not None
 
-        orig_w, orig_h = base_img.size
+        target_w, target_h = resize_to if resize_to is not None else base_img.size
         target_layer = self._resolve_cam_target_layer(slot.model)
         cam_map: Optional[np.ndarray] = None
 
@@ -347,9 +356,9 @@ class ImageForensicsPipeline:
         if cam_map is None:
             cam_map = self._fallback_gradient_saliency(slot, input_tensor)
 
-        # Resize CAM to original image aspect ratio so Original vs Grad-CAM++ aligns 1:1
-        cam_resized = cv2.resize(np.clip(cam_map, 0.0, 1.0), (orig_w, orig_h), interpolation=cv2.INTER_CUBIC)
-        base_rgb = np.asarray(base_img, dtype=np.float32) / 255.0
+        render_img = base_img.resize((target_w, target_h), Image.Resampling.BICUBIC) if base_img.size != (target_w, target_h) else base_img
+        cam_resized = cv2.resize(np.clip(cam_map, 0.0, 1.0), (target_w, target_h), interpolation=cv2.INTER_CUBIC)
+        base_rgb = np.asarray(render_img, dtype=np.float32) / 255.0
         visualization = show_cam_on_image(base_rgb, np.clip(cam_resized, 0.0, 1.0), use_rgb=True)
         bgr = cv2.cvtColor(visualization, cv2.COLOR_RGB2BGR)
         cv2.imwrite(str(output_path), bgr)
