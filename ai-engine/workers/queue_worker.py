@@ -43,6 +43,7 @@ class QueueWorker:
     def __init__(self) -> None:
         self.settings = config.get_settings()
         self.running = True
+        self.poll_interval = min(self.settings.worker_poll_seconds, 0.75)
 
         self.image_pipeline = ImageForensicsPipeline(
             self.settings.image_model_id,
@@ -306,6 +307,8 @@ class QueueWorker:
         conn.commit()
 
     def run_forever(self) -> None:
+        logger.info("Pre-warming image forensics models into memory...")
+        self.image_pipeline.warmup()
         logger.info(
             "Starting worker %s | HF_HOME=%s | Poll=%.1fs",
             self.settings.worker_id,
@@ -319,7 +322,7 @@ class QueueWorker:
                 conn = self._connect()
                 job = self._claim_next_job(conn)
                 if job is None:
-                    time.sleep(self.settings.worker_poll_seconds)
+                    time.sleep(self.poll_interval)
                     continue
 
                 try:

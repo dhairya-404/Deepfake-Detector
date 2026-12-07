@@ -314,5 +314,5 @@ document.addEventListener('DOMContentLoaded', () => {
     initUploader();
     initFilters();
     updateQueueNotice();
-    setInterval(pollActiveJobs, 2000);
+    setInterval(pollActiveJobs, 1000);
 });

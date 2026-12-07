@@ -15,6 +15,14 @@ final class MetadataInspector
         'midjourney', 'dall-e', 'dalle', 'stable diffusion', 'automatic1111',
         'comfyui', 'adobe firefly', 'runway', 'sora', 'elevenlabs', 'heygen',
         'synthesia', 'faceswap', 'deepfacelab', 'roop', 'photoshop', 'gimp', 'lavf',
+        'gemini', 'imagen', 'made with google ai',
+    ];
+
+    /** @var array<int, string> */
+    private const C2PA_AI_ASSERTIONS = [
+        'trainedalgorithmicmedia',
+        'compositewithtrainedalgorithmicmedia',
+        'algorithmicmedia',
     ];
 
     /**
@@ -41,8 +49,16 @@ final class MetadataInspector
         $sample = $this->readBoundarySample($filePath);
         $lowerSample = strtolower($sample);
 
+        $c2paAiAttested = false;
         if (str_contains($lowerSample, 'c2pa') || str_contains($lowerSample, 'jumb')) {
             $c2paPresent = true;
+            foreach (self::C2PA_AI_ASSERTIONS as $assertion) {
+                if (str_contains($lowerSample, $assertion)) {
+                    $c2paAiAttested = true;
+                    $anomalies[] = "C2PA Content Credentials explicitly attest AI generation ({$assertion}).";
+                    break;
+                }
+            }
         }
 
         foreach (self::SYNTHETIC_SIGNATURES as $sig) {
@@ -64,6 +80,7 @@ final class MetadataInspector
 
         return [
             'c2pa_box_detected' => $c2paPresent,
+            'c2pa_ai_attested' => $c2paAiAttested,
             'exif' => $exifSummary,
             'probe' => $probeInfo,
             'software_signatures' => $xmpIndicators,
