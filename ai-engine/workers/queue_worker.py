@@ -17,18 +17,18 @@ import signal
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 # Ensure ai-engine root is importable when invoked as python workers/queue_worker.py
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pymysql
-from pymysql.cursors import DictCursor
-
-import config
 from pipelines.audio_forensics import AudioForensicsPipeline
 from pipelines.image_forensics import ImageForensicsPipeline
 from pipelines.video_forensics import VideoForensicsPipeline
+from pymysql.cursors import DictCursor
+
+import config
 
 logging.basicConfig(
     level=logging.INFO,
@@ -72,7 +72,7 @@ class QueueWorker:
             autocommit=False,
         )
 
-    def _claim_next_job(self, conn: pymysql.connections.Connection) -> Optional[Dict[str, Any]]:
+    def _claim_next_job(self, conn: pymysql.connections.Connection) -> dict[str, Any] | None:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -118,7 +118,7 @@ class QueueWorker:
         severity: str,
         user_id: int,
         job_uuid: str,
-        details: Dict[str, Any],
+        details: dict[str, Any],
     ) -> None:
         with conn.cursor() as cur:
             cur.execute(
@@ -139,7 +139,7 @@ class QueueWorker:
             )
         conn.commit()
 
-    def _process_job(self, conn: pymysql.connections.Connection, job: Dict[str, Any]) -> None:
+    def _process_job(self, conn: pymysql.connections.Connection, job: dict[str, Any]) -> None:
         job_id = int(job["id"])
         job_uuid = str(job["job_uuid"])
         media_type = str(job["media_type"])
@@ -247,12 +247,12 @@ class QueueWorker:
         *,
         verdict: str,
         confidence: float,
-        spatial: Optional[float],
-        frequency: Optional[float],
-        temporal: Optional[float],
-        heatmap: Optional[str],
-        fft: Optional[str],
-        spectrogram: Optional[str],
+        spatial: float | None,
+        frequency: float | None,
+        temporal: float | None,
+        heatmap: str | None,
+        fft: str | None,
+        spectrogram: str | None,
         model_version: str,
         elapsed_ms: int,
     ) -> None:
@@ -317,7 +317,7 @@ class QueueWorker:
         )
 
         while self.running:
-            conn: Optional[pymysql.connections.Connection] = None
+            conn: pymysql.connections.Connection | None = None
             try:
                 conn = self._connect()
                 job = self._claim_next_job(conn)

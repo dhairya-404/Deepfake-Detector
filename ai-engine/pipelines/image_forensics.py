@@ -16,7 +16,6 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -41,8 +40,8 @@ class ImageForensicsResult:
     frequency_score: float
     face_detected: bool
     face_count: int
-    heatmap_file: Optional[str]
-    fft_file: Optional[str]
+    heatmap_file: str | None
+    fft_file: str | None
     model_version: str
     processing_time_ms: int
 
@@ -76,8 +75,8 @@ class _ClassifierSlot:
     def __init__(self, model_id: str, device: torch.device) -> None:
         self.model_id = model_id
         self.device = device
-        self.processor: Optional[AutoImageProcessor] = None
-        self.model: Optional[AutoModelForImageClassification] = None
+        self.processor: AutoImageProcessor | None = None
+        self.model: AutoModelForImageClassification | None = None
         self.fake_idx: int = 1
 
     def ensure_loaded(self) -> None:
@@ -90,18 +89,18 @@ class _ClassifierSlot:
         self.fake_idx = self._resolve_fake_label_index(self._normalize_labels(self.model.config.id2label))
 
     @staticmethod
-    def _normalize_labels(raw: dict) -> Dict[int, str]:
+    def _normalize_labels(raw: dict) -> dict[int, str]:
         return {int(k): str(v) for k, v in raw.items()}
 
     @staticmethod
-    def _resolve_fake_label_index(id2label: Dict[int, str]) -> int:
+    def _resolve_fake_label_index(id2label: dict[int, str]) -> int:
         for idx, label in id2label.items():
             lower = label.lower()
             if any(token in lower for token in ("fake", "deepfake", "spoof", "artificial", "synthetic", "generated")) or lower == "ai":
                 return idx
         return 1 if len(id2label) > 1 else 0
 
-    def score_pil(self, rgb_img: Image.Image) -> Tuple[float, torch.Tensor]:
+    def score_pil(self, rgb_img: Image.Image) -> tuple[float, torch.Tensor]:
         self.ensure_loaded()
         assert self.processor is not None and self.model is not None
         encoded = self.processor(images=rgb_img, return_tensors="pt")
@@ -138,7 +137,7 @@ class ImageForensicsPipeline:
         if self.device.type == "cpu":
             torch.set_num_threads(max(2, os.cpu_count() or 4))
 
-        self._mtcnn: Optional[MTCNN] = None
+        self._mtcnn: MTCNN | None = None
         self._face_slot = _ClassifierSlot(model_id, self.device)
         self._genai_slot = _ClassifierSlot(genai_model_id, self.device)
 
@@ -255,7 +254,7 @@ class ImageForensicsPipeline:
             processing_time_ms=elapsed_ms,
         )
 
-    def score_frame_pil(self, rgb_img: Image.Image) -> Tuple[float, float, bool, Image.Image, torch.Tensor]:
+    def score_frame_pil(self, rgb_img: Image.Image) -> tuple[float, float, bool, Image.Image, torch.Tensor]:
         """Score an in-memory video keyframe with the dual-specialist pipeline."""
         face_crop, face_detected, _ = self._detect_primary_face(rgb_img)
         org_full, _ = self._genai_slot.score_pil(rgb_img)
@@ -267,7 +266,7 @@ class ImageForensicsPipeline:
 
     def save_explainability_artifacts(
         self, job_uuid: str, frame_img: Image.Image, input_tensor: torch.Tensor
-    ) -> Tuple[str, str, float]:
+    ) -> tuple[str, str, float]:
         """Persist Grad-CAM++ overlay and 2D FFT PNGs for a chosen video keyframe."""
         fft_filename = f"{job_uuid}_fft.png"
         heatmap_filename = f"{job_uuid}_heatmap.png"
@@ -290,14 +289,14 @@ class ImageForensicsPipeline:
         return "REAL"
 
     @staticmethod
-    def _capped_size(size: Tuple[int, int], max_side: int) -> Tuple[int, int]:
+    def _capped_size(size: tuple[int, int], max_side: int) -> tuple[int, int]:
         w, h = size
         if max(w, h) <= max_side:
             return w, h
         scale = max_side / float(max(w, h))
         return max(16, int(round(w * scale))), max(16, int(round(h * scale)))
 
-    def _detect_primary_face(self, rgb_img: Image.Image) -> Tuple[Image.Image, bool, int]:
+    def _detect_primary_face(self, rgb_img: Image.Image) -> tuple[Image.Image, bool, int]:
         mtcnn = self._ensure_mtcnn()
         img_w, img_h = rgb_img.size
 
@@ -339,7 +338,7 @@ class ImageForensicsPipeline:
 
         return rgb_img.crop(crop_box), True, len(valid_indices)
 
-    def _compute_fft_magnitude(self, rgb_img: Image.Image) -> Tuple[np.ndarray, float]:
+    def _compute_fft_magnitude(self, rgb_img: Image.Image) -> tuple[np.ndarray, float]:
         gray = np.asarray(rgb_img.convert("L").resize((256, 256)), dtype=np.float32)
         fshift = np.fft.fftshift(np.fft.fft2(gray))
         magnitude = np.log1p(np.abs(fshift))
@@ -377,14 +376,14 @@ class ImageForensicsPipeline:
         base_img: Image.Image,
         input_tensor: torch.Tensor,
         output_path: Path,
-        resize_to: Optional[Tuple[int, int]] = None,
+        resize_to: tuple[int, int] | None = None,
     ) -> None:
         slot.ensure_loaded()
         assert slot.model is not None
 
         target_w, target_h = resize_to if resize_to is not None else base_img.size
         target_layer = self._resolve_cam_target_layer(slot.model)
-        cam_map: Optional[np.ndarray] = None
+        cam_map: np.ndarray | None = None
 
         if target_layer is not None:
             try:
@@ -412,7 +411,7 @@ class ImageForensicsPipeline:
         cv2.imwrite(str(output_path), bgr)
 
     @staticmethod
-    def _resolve_cam_target_layer(model: torch.nn.Module) -> Optional[torch.nn.Module]:
+    def _resolve_cam_target_layer(model: torch.nn.Module) -> torch.nn.Module | None:
         if hasattr(model, "vit") and hasattr(model.vit, "encoder"):
             layers = model.vit.encoder.layer
             if len(layers) > 0:

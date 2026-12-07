@@ -11,7 +11,6 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
 
 import cv2
 import numpy as np
@@ -28,7 +27,7 @@ class VideoFrameMetric:
     timestamp_sec: float
     face_detected: bool
     fake_probability: float
-    annotated_frame_file: Optional[str]
+    annotated_frame_file: str | None
 
 
 @dataclass(frozen=True)
@@ -40,11 +39,11 @@ class VideoForensicsResult:
     spatial_score: float
     frequency_score: float
     temporal_score: float
-    heatmap_file: Optional[str]
-    fft_file: Optional[str]
+    heatmap_file: str | None
+    fft_file: str | None
     model_version: str
     processing_time_ms: int
-    frame_scores: List[VideoFrameMetric]
+    frame_scores: list[VideoFrameMetric]
 
 
 class VideoForensicsPipeline:
@@ -75,12 +74,12 @@ class VideoForensicsPipeline:
                 if estimated_samples > self.max_frames:
                     stride = max(1, total_frames // self.max_frames)
 
-            frame_metrics: List[VideoFrameMetric] = []
-            spatial_scores: List[float] = []
-            freq_scores: List[float] = []
+            frame_metrics: list[VideoFrameMetric] = []
+            spatial_scores: list[float] = []
+            freq_scores: list[float] = []
 
             peak_score = -1.0
-            peak_crop: Optional[Image.Image] = None
+            peak_crop: Image.Image | None = None
             peak_tensor = None
 
             frame_idx = 0

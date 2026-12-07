@@ -11,7 +11,6 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import librosa
 import librosa.display
@@ -33,7 +32,7 @@ class AudioForensicsResult:
     confidence_score: float
     frequency_score: float
     temporal_score: float
-    spectrogram_file: Optional[str]
+    spectrogram_file: str | None
     model_version: str
     processing_time_ms: int
 
@@ -50,8 +49,8 @@ class AudioForensicsPipeline:
         self.heatmaps_dir.mkdir(parents=True, exist_ok=True)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self._extractor: Optional[AutoFeatureExtractor] = None
-        self._model: Optional[AutoModelForAudioClassification] = None
+        self._extractor: AutoFeatureExtractor | None = None
+        self._model: AutoModelForAudioClassification | None = None
         self._fake_class_idx: int = 1
 
     def _ensure_loaded(self) -> None:

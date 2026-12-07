@@ -12,17 +12,17 @@ import re
 import time
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import torch
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from pydantic import BaseModel, Field
-
-import config
 from pipelines.audio_forensics import AudioForensicsPipeline
 from pipelines.image_forensics import ImageForensicsPipeline
 from pipelines.video_forensics import VideoForensicsPipeline
+from pydantic import BaseModel, Field
+
+import config
 
 settings = config.get_settings()
 
@@ -74,7 +74,7 @@ async def verify_hmac_signature(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Expired HMAC request timestamp.")
 
     raw_body = (await request.body()).decode("utf-8")
-    signed_message = f"{x_timestamp}\n{raw_body}".encode("utf-8")
+    signed_message = f"{x_timestamp}\n{raw_body}".encode()
     expected_sig = hmac.new(secret.encode("utf-8"), signed_message, hashlib.sha256).hexdigest()
 
     if not hmac.compare_digest(expected_sig, x_signature.strip().lower()):
@@ -90,7 +90,7 @@ def compute_sha256(path: Path) -> str:
 
 
 @app.get("/health", dependencies=[Depends(verify_hmac_signature)])
-async def health() -> Dict[str, Any]:
+async def health() -> dict[str, Any]:
     return {
         "status": "healthy",
         "device": "cuda" if torch.cuda.is_available() else "cpu",
@@ -105,7 +105,7 @@ async def health() -> Dict[str, Any]:
 
 
 @app.post("/infer", dependencies=[Depends(verify_hmac_signature)])
-async def infer_sync(payload: InferRequest) -> Dict[str, Any]:
+async def infer_sync(payload: InferRequest) -> dict[str, Any]:
     if not UUID_V4_RE.match(payload.job_uuid) or not SAFE_FILENAME_RE.match(payload.stored_filename):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid job identifier or filename.")
 
